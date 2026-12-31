@@ -2,6 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<meta name="app-version" content="4">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>또각또각 키캡 타워</title>
 <meta name="claude:search" content="또각또각 키캡 타워는 키보드 키캡 위에서 노는 광고 없는 3D 모바일 게임입니다. 스피드 달리기에서는 버튼을 탭해 스피드를 쌓고 커다란 키캡 코스를 달려 트로피를 모아 탭 파워와 펫을 사며, 타워 오르기에서는 키캡 탑을 점프해 200층까지 올라갑니다. 키캡을 밟거나 탭할 때마다 톡톡, 찰칵 같은 키보드 소리가 납니다. 스피드 클리커 오비, 키보드 타워, ASMR 점프 게임이라고도 부릅니다.">
@@ -201,6 +202,10 @@ body{background:#bfe3ff;color:var(--paper);font-family:var(--body);overflow:hidd
 @keyframes tap{0%{transform:translateY(-14px);opacity:0}55%{transform:translateY(5px);opacity:1}100%{transform:none}}
 .head{display:grid;gap:14px}
 .lede{font-size:14px;line-height:1.55}
+.ver{display:flex;gap:10px;align-items:center;font-size:12px}
+.linkbtn{font:inherit;color:#fff;background:rgba(255,255,255,.16);border:0;border-radius:8px;padding:6px 10px;cursor:pointer}
+.linkbtn.new{background:var(--tang)}
+.linkbtn:focus-visible{outline:3px solid var(--tang);outline-offset:2px}
 .seg.three{grid-template-columns:repeat(3,1fr);gap:8px}
 .seg.three .key{padding:10px 9px 12px}
 .seg.three b{font-size:17px}
@@ -215,6 +220,7 @@ body{background:#bfe3ff;color:var(--paper);font-family:var(--body);overflow:hidd
   #menu .b-sound{grid-column:1;grid-row:3}
   #menu .b-color{grid-column:1;grid-row:4}
   #menu #records{grid-column:2;grid-row:4}
+  #menu #verRow{grid-column:1 / span 2;grid-row:5}
   .panel{gap:12px;padding:14px 16px 18px}
   .title .big i{width:44px;height:46px;font-size:28px}
 }
@@ -262,6 +268,7 @@ body{background:#bfe3ff;color:var(--paper);font-family:var(--body);overflow:hidd
       <button id="btnFresh" class="key plain" hidden>1층부터</button>
     </div>
     <p class="note" id="records"></p>
+    <p class="note ver" id="verRow"><span id="verLbl">버전</span><button id="btnUpdate" class="linkbtn" hidden>새 버전 받기</button></p>
   </div>
 </section>
 
@@ -284,6 +291,7 @@ body{background:#bfe3ff;color:var(--paper);font-family:var(--body);overflow:hidd
       <button id="btnMute" class="key" aria-pressed="true">소리 켜짐</button>
       <button id="btnHaptic" class="key" aria-pressed="true">진동 켜짐</button>
       <button id="btnAutoJump" class="key" aria-pressed="true" hidden>자동 점프 켜짐</button>
+      <button id="btnSoft" class="key" aria-pressed="true" hidden>블록 봐주기 켜짐</button>
     </div>
     <div class="go two">
       <button id="btnBackCp" class="key plain">체크포인트로</button>
@@ -402,7 +410,7 @@ const BODY_COLORS = ['#ffd23f', '#ff7a90', '#5ec8f2', '#7bdc8c', '#b693f5', '#ff
 const SAVE_KEY = 'ttogak-keycap-tower:v1';
 const S = { ver: 1, best: { kid: 0, easy: 0, hard: 0 }, bestTime: { kid: 0, easy: 0, hard: 0 }, cp: 0, cpTime: 0, cpFalls: 0,
   sound: 'thock', mute: false, haptic: true, color: 0, mode: 'easy', seenHint: false,
-  game: 'speed', autoJump: true,
+  game: 'speed', autoJump: true, softBlocks: true,
   // 스피드 달리기: 스피드, 트로피, 업그레이드 단계, 펫(등급별 마릿수), 월드
   sp: { speed: 0, trophies: 0, tapLv: 0, autoLv: 0, eggs: 0, pets: [0, 0, 0, 0], world: 0, maxWorld: 0, bestStage: 0 } };
 function mergeSave(dst, src) {              // 예전에 저장한 값은 그대로 읽고, 새 항목은 기본값
@@ -679,7 +687,7 @@ function airTime(v0, h) { const d = v0 * v0 - 2 * GRAV * h; return d <= 0 ? 0 : 
 function makeTrack(w) {
   const rnd = mulberry32(7000 + w * 7919), Z = ZONES[w % ZONES.length];
   const keys = [], stages = [];
-  const HAZ_P = [0, 0.18, 0.28, 0.36, 0.42, 0.48];
+  const HAZ_P = [0, 0, 0.12, 0.16, 0.20, 0.24];     // 구간별 빨간 블록이 놓일 확률
   function add(k) {
     k.i = keys.length; k.zone = w;
     k.fx = 0; k.fz = 1; k.rx = -1; k.rz = 0;              // 키의 긴 쪽이 옆, 깊이가 달리는 방향
@@ -721,9 +729,9 @@ function makeTrack(w) {
         y: prev.y + rise, move, color, stage: j, gap, rise });
       // 빨간 블록: 한쪽 길은 항상 비워 둠
       if (type === 'norm' && p > 0 && depth >= 3.5 && rnd() < HAZ_P[j]) {
-        const hw = width * (0.2 + rnd() * 0.08), room = width / 2 - hw - 0.1;
+        const hw = width * (0.15 + rnd() * 0.06), room = width / 2 - hw - 0.1;
         const hz = { lat: (rnd() < 0.5 ? -1 : 1) * room, along: depth * (0.05 + rnd() * 0.2), hw, hd: 0.5, hh: 1.15, off: 0, move: null };
-        if (j >= 3 && rnd() < 0.35) { hz.lat = 0; hz.move = { amp: room, period: 2.2 + rnd() * 1.4, phase: rnd() * 6.2832 }; }
+        if (j >= 4 && rnd() < 0.3) { hz.lat = 0; hz.move = { amp: room, period: 2.2 + rnd() * 1.4, phase: rnd() * 6.2832 }; }
         k.haz = hz;
       }
       // 스피드 키캡: 키 위, 또는 틈 위 공중
@@ -986,7 +994,7 @@ let world = towerWorld;                      // 지금 놀고 있는 곳: 탑 �
 const isTrack = () => world.kind === 'track';
 const G = { game: S.game, mode: S.mode, playing: false, paused: false, T: 0, cp: 0, cur: 0, reached: 0, elapsed: 0, timerOn: false,
   falls: 0, zoneSeen: 0, goalDone: false, center: -99, centerHi: -99, safe: 0 };
-const run = { claimed: new Set(), orbs: new Set(), smashed: new Set(), toldSmash: false };     // 이번 달리기에서 받은 트로피와 먹은 스피드 키캡
+const run = { claimed: new Set(), orbs: new Set(), smashed: new Set(), toldSmash: false, toldBonk: false };     // 이번 달리기에서 받은 트로피와 먹은 스피드 키캡
 const P = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, ground: null, lastKey: null, coyote: 0, jumpBuf: 0, fallFrom: 0, lock: 0,
   face: 0, squash: 0, walk: 0, wx: 0, assist: null };
 const input = { sx: 0, sy: 0, kx: 0, ky: 0, jump: false, fwdX: -1, fwdZ: 0, rightX: 0, rightZ: -1, world: null };
@@ -1288,11 +1296,17 @@ function tick(dt) {
     if (track) {
       const hk = hitHazard();
       if (hk) {
-        if (spd < VJ[hk.stage] * 1.3) { fellOff('bonk'); break; }
-        run.smashed.add(hk.i);                  // 구간 권장보다 훨씬 빠르면 뚫고 지나감
-        const gain = 2 * tapPower();
-        SP.speed += gain; pop('+' + fmt(gain), true); Snd.vanish(); buzz(25);
-        if (!run.toldSmash) { run.toldSmash = true; toast('블록을 부쉈어요!', '스피드가 넉넉하면 그냥 뚫고 지나가요'); }
+        const strong = spd >= VJ[hk.stage] * 1.3;
+        if (!strong && !S.softBlocks) { fellOff('bonk'); break; }
+        run.smashed.add(hk.i); Snd.vanish();
+        if (strong) {                           // 구간 권장보다 훨씬 빠르면 뚫고 지나감
+          const gain = 2 * tapPower();
+          SP.speed += gain; pop('+' + fmt(gain), true); buzz(25);
+          if (!run.toldSmash) { run.toldSmash = true; toast('블록을 부쉈어요!', '스피드가 넉넉하면 그냥 뚫고 지나가요'); }
+        } else {                                // 봐주기: 블록만 부서지고 제자리에서 잠깐 멈칫
+          P.vx = P.vz = 0; P.lock = 0.45; P.squash = 0.3; buzz(40);
+          if (!run.toldBonk) { run.toldBonk = true; toast('쿵! 블록이 부서졌어요', '옆으로 피하면 멈추지 않고 달려요'); }
+        }
       }
     }
 
@@ -1566,6 +1580,8 @@ function syncChoices() {
   $('btnHaptic').setAttribute('aria-pressed', String(S.haptic)); $('btnHaptic').textContent = S.haptic ? '진동 켜짐' : '진동 꺼짐';
   $('btnAutoJump').hidden = !speed;
   $('btnAutoJump').setAttribute('aria-pressed', String(S.autoJump)); $('btnAutoJump').textContent = S.autoJump ? '자동 점프 켜짐' : '자동 점프 꺼짐';
+  $('btnSoft').hidden = !speed;
+  $('btnSoft').setAttribute('aria-pressed', String(S.softBlocks)); $('btnSoft').textContent = S.softBlocks ? '블록 봐주기 켜짐' : '블록 봐주기 꺼짐';
   $('diffBlock').hidden = speed;
   const resume = !speed && G.mode !== 'hard' && S.cp > 0;
   $('btnStart').textContent = speed ? '달리기 시작' : resume ? '이어하기 · ' + (S.cp + 1) + '층' : '시작';
@@ -1599,7 +1615,7 @@ function enterPlay(speed) {
   const fine = matchMedia('(pointer:fine)').matches;
   if (speed) hint.innerHTML = fine
     ? '키보드: 방향키로 달리고 Enter로 스피드 탭, 스페이스로 점프.<br>가장자리에서는 저절로 뛰어요.'
-    : '초록 버튼을 탭해 스피드를 올리고, 왼쪽 화면을 밀어 달려요.<br>가장자리에서는 저절로 뛰어요. 빨간 블록은 피해요.';
+    : '초록 버튼을 탭해 스피드를 올리고, 왼쪽 화면을 밀어 달려요.<br>가장자리에서는 저절로 뛰어요. 빨간 블록은 피하면 더 빨라요.';
   else if (G.mode === 'kid') hint.innerHTML = fine
     ? '방향키로 가고 싶은 쪽을 누르기만 하면 다음 키캡으로 알아서 뛰어요.'
     : '왼쪽 화면을 가고 싶은 쪽으로 밀기만 하세요.<br>다음 키캡으로 알아서 뛰어요.';
@@ -1851,6 +1867,7 @@ $('btnResume').addEventListener('click', () => { Snd.init(); Snd.key(0, 1); setP
 $('btnMute').addEventListener('click', () => { S.mute = !S.mute; save(); Snd.init(); Snd.mute(S.mute); if (!S.mute) Snd.key(0, 0.9); syncChoices(); });
 $('btnHaptic').addEventListener('click', () => { S.haptic = !S.haptic; save(); buzz(20); syncChoices(); });
 $('btnAutoJump').addEventListener('click', () => { S.autoJump = !S.autoJump; save(); Snd.init(); Snd.key(0, 0.8); syncChoices(); });
+$('btnSoft').addEventListener('click', () => { S.softBlocks = !S.softBlocks; save(); Snd.init(); Snd.key(0, 0.8); syncChoices(); });
 $('btnBackCp').addEventListener('click', () => { setPaused(false); placeOn(world.keys[(isTrack() || G.mode !== 'hard') ? G.cp : 0]); if (!isTrack()) { G.safe = G.cp; hud(); } });
 $('btnHome').addEventListener('click', toMenu);
 $('btnShop').addEventListener('click', () => { Snd.init(); openShop(); });
@@ -1859,6 +1876,32 @@ $('btnGoHome').addEventListener('click', () => { Snd.init(); Snd.key(0, 0.8); go
 $('btnMore').addEventListener('click', () => { Snd.init(); $('goal').hidden = true; G.paused = false;
   if (G.game === 'speed') switchTrack(Math.min(world.w + 1, SP.maxWorld)); });
 $('btnHome2').addEventListener('click', () => { if (G.game === 'speed') { $('goal').hidden = true; G.paused = false; goHome(); } else toMenu(); });
+
+/* ----- 새 버전 확인: 홈 화면에 설치한 앱에서, 올려 둔 새 파일을 기다리지 않고 받기 ----- */
+const APP_VER = +((document.querySelector('meta[name="app-version"]') || {}).content || 0);
+const IS_APP = !!document.querySelector('link[rel="manifest"]') && location.protocol.indexOf('http') === 0;
+$('verLbl').textContent = '버전 ' + APP_VER;
+const verOf = text => { const m = /name="app-version" content="(\d+)"/.exec(text); return m ? +m[1] : 0; };
+async function checkUpdate(manual) {
+  const btn = $('btnUpdate'), back = () => setTimeout(() => { if (!btn.classList.contains('new')) btn.textContent = '새 버전 받기'; }, 2500);
+  try {
+    if (manual && navigator.onLine === false) throw new Error('offline');
+    if (manual) btn.textContent = '확인하는 중';
+    // 평소에는 파일 앞부분만 받아 버전 숫자를 읽고, 버튼을 누르면 전체를 새로 받음
+    const res = await fetch('./', manual ? { cache: 'reload' } : { cache: 'no-store', headers: { Range: 'bytes=0-2047' } });
+    if (!res.ok) throw new Error('http ' + res.status);
+    const v = verOf(await res.text());
+    if (v > APP_VER) {
+      if (manual) { try { await fetch('./index.html', { cache: 'reload' }); } catch (e) {} save(); location.reload(); return; }
+      btn.textContent = '새 버전 ' + v + ' 받기'; btn.classList.add('new');
+    } else if (manual) { btn.textContent = '지금이 최신이에요'; back(); }
+  } catch (e) { if (manual) { btn.textContent = '인터넷 연결을 확인해 주세요'; back(); } }
+}
+if (IS_APP) {
+  $('btnUpdate').hidden = false;
+  $('btnUpdate').addEventListener('click', () => checkUpdate(true));
+  setTimeout(() => checkUpdate(false), 1500);
+}
 
 /* ================= 10. 화면 크기와 반복 ================= */
 function resize() {
